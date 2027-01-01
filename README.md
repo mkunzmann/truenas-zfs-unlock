@@ -60,7 +60,7 @@ Several environment variables below need to be configured for the tool to functi
 | TRUENAS_API_KEY            | TRUENAS_API_KEY=1-5x23jkKKsy    | Truenas API Key                                                                                                                   |
 | SKIP_CERT_VERIFY           | SKIP_CERT_VERIFY=true           | *Optional.* Set to `true` to skip Truenas SSL/TLS certificate verification. Required for self-signed certs. *Default=false*       |
 | CRONTAB                    | CRONTAB=*/10 * * * * * * unlock | *Optional.* Enables running on a schedule with vixie cron expressions:<br>`s m h dom month dow year command`                      |
-| DATASETS_FILE              | DATASETS_FILE=/datasets.txt     | Path to a file containing a list of datasets and their passphrases, mapped as `pool/dataset=passphrase`, one per line             |
+| TRUE_NAS_DATASET_\<ID\>    | TRUE_NAS_DATASET_1=fast/my-pool=passphrase | One or more datasets and passphrases to unlock, mapped as `pool/dataset=passphrase`. `<ID>` is any unique label (e.g. `1`, `2`, `MY_POOL`) |
 
 ### Environment Variables from Files (Docker Secrets)
 
@@ -80,9 +80,8 @@ services:
       - TRUENAS_HOST=10.0.0.1:443
       - TRUENAS_API_KEY=1-5x23jkKKsy
       - SKIP_CERT_VERIFY=true
-      - DATASETS_FILE=/config/datasets.txt
-    volumes:
-      - ./datasets.txt:/config/datasets.txt:ro
+      - TRUE_NAS_DATASET_1=fast/proxmox-backups=my-secret-pass
+      - TRUE_NAS_DATASET_2=tank/photos=other-pass
     command: unlock
 ```
 #### docker run
@@ -92,8 +91,8 @@ docker run --rm \
     -e TRUENAS_HOST=10.0.0.1:443 \
     -e TRUENAS_API_KEY=1-5x23jkKKsy \
     -e SKIP_CERT_VERIFY=true \
-    -e DATASETS_FILE=/config/datasets.txt \
-    -v $(pwd)/datasets.txt:/config/datasets.txt:ro \
+    -e TRUE_NAS_DATASET_1=fast/proxmox-backups=my-secret-pass \
+    -e TRUE_NAS_DATASET_2=tank/photos=other-pass \
     thorpejosh/truenas-zfs-unlock:latest unlock
 ```
 
@@ -111,12 +110,11 @@ services:
       - TRUENAS_HOST=10.0.0.1:443
       - TRUENAS_API_KEY=1-5x23jkKKsy
       - SKIP_CERT_VERIFY=true
-      - DATASETS_FILE=/config/datasets.txt
+      - TRUE_NAS_DATASET_1=fast/proxmox-backups=my-secret-pass
+      - TRUE_NAS_DATASET_2=tank/photos=other-pass
       # supercronic allows vixie cron expressions:
       # s m h dom month dow year command
       - CRONTAB=*/10 * * * * * * unlock
-    volumes:
-      - ./datasets.txt:/config/datasets.txt:ro
     restart: unless-stopped
 ```
 #### docker-compose using secrets
@@ -125,21 +123,21 @@ services:
 secrets:
   TRUENAS_API_KEY:
     file: ${PWD}/.secrets/.api_key
-  DATASETS_FILE:
-    file: ${PWD}/.secrets/datasets.txt
+  TRUE_NAS_DATASET_1:
+    file: ${PWD}/.secrets/dataset_1
 
 services:
   truenas_unlock:
     image: thorpejosh/truenas-zfs-unlock:latest
     secrets:
       - TRUENAS_API_KEY
-      - DATASETS_FILE
+      - TRUE_NAS_DATASET_1
     environment:
       - TZ=America/Chicago
       - TRUENAS_HOST=10.0.0.1:443
       - SKIP_CERT_VERIFY=true
       - FILE__TRUENAS_API_KEY=/run/secrets/TRUENAS_API_KEY
-      - DATASETS_FILE=/run/secrets/DATASETS_FILE
+      - FILE__TRUE_NAS_DATASET_1=/run/secrets/TRUE_NAS_DATASET_1
       # supercronic allows vixie cron expressions:
       # s m h dom month dow year command
       - CRONTAB=*/10 * * * * * * unlock

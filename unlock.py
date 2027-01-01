@@ -34,7 +34,7 @@ def load_secrets():
 
 
 def get_config():
-    """Load configuration from environment variables and dataset file."""
+    """Load configuration from environment variables."""
     load_secrets()
 
     truenas_host = os.environ.get("TRUENAS_HOST")
@@ -49,41 +49,34 @@ def get_config():
 
     skip_cert_verify = os.environ.get("SKIP_CERT_VERIFY", "").lower() == "true"
 
-    datasets_file = os.environ.get("DATASETS_FILE")
     datasets = []
+    for key, val in sorted(os.environ.items()):
+        if not key.startswith("TRUE_NAS_DATASET_") or len(key) <= len("TRUE_NAS_DATASET_"):
+            continue
+        val = val.strip().replace("\r", "")
+        if "=" not in val:
+            print(
+                f"Warning: Invalid format in '{key}', expected 'pool/dataset=passphrase'. Skipping...",
+                file=sys.stderr,
+            )
+            continue
+        dataset_path, passphrase = val.split("=", 1)
+        dataset_path = dataset_path.strip().strip("/")
+        passphrase = passphrase.strip()
+        if not dataset_path:
+            print(f"Warning: Missing dataset path in '{key}'. Skipping...", file=sys.stderr)
+            continue
+        if not passphrase:
+            print(f"Warning: No passphrase found for dataset '{dataset_path}' in '{key}'. Skipping...")
+            continue
+        datasets.append((dataset_path, passphrase))
 
-    if datasets_file:
-        if not os.path.isfile(datasets_file):
-            print(f"Error: Datasets mapping file '{datasets_file}' does not exist", file=sys.stderr)
-            sys.exit(1)
-        with open(datasets_file, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip().replace("\r", "")
-                if not line or line.startswith("#"):
-                    continue
-                if "=" not in line:
-                    continue
-                dataset_path, passphrase = line.split("=", 1)
-                dataset_path = dataset_path.strip().strip("/")
-                passphrase = passphrase.strip()
-                if not passphrase:
-                    print(f"Warning: No passphrase found for dataset '{dataset_path}'. Skipping...")
-                    continue
-                datasets.append((dataset_path, passphrase))
-    else:
-        # Fallback to ZFS__<pool>__<dataset> env vars for backward compatibility
-        for key, val in os.environ.items():
-            if key.startswith("ZFS__"):
-                suffix = key[len("ZFS__"):]
-                parts = suffix.split("__")
-                dataset_path = "/".join(parts)
-                passphrase = val.strip()
-                if passphrase:
-                    datasets.append((dataset_path, passphrase))
-
-        if not datasets:
-            print("Error: Missing 'DATASETS_FILE' environment variable", file=sys.stderr)
-            sys.exit(1)
+    if not datasets:
+        print(
+            "Error: No datasets configured. Set one or more 'TRUE_NAS_DATASET_<ID>=pool/dataset=passphrase' environment variables",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     return {
         "host": truenas_host,

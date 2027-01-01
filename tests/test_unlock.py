@@ -51,44 +51,56 @@ class TestSecretsAndConfig(unittest.TestCase):
         with self.assertRaises(SystemExit):
             unlock.get_config()
 
-    def test_get_config_datasets_file(self):
+    def test_get_config_dataset_env_vars(self):
+        os.environ.clear()
+        os.environ["TRUENAS_HOST"] = "192.168.1.100"
+        os.environ["TRUENAS_API_KEY"] = "test-key"
+        os.environ["SKIP_CERT_VERIFY"] = "true"
+        os.environ["TRUE_NAS_DATASET_1"] = "fast/proxmox-backups=proxmox_secret=123"
+        os.environ["TRUE_NAS_DATASET_2"] = "  /tank/documents/sub.dir/  =  docs_pass  "
+        os.environ["TRUE_NAS_DATASET_EMPTY_PASS"] = "tank/empty_pass="
+        os.environ["TRUE_NAS_DATASET_NO_EQUALS"] = "tank/invalid_entry"
+        os.environ["TRUE_NAS_DATASET_NO_NAME"] = "=only_pass"
+        os.environ["TRUE_NAS_DATASET_"] = "ignored/empty_suffix=pass"
+
+        config = unlock.get_config()
+        self.assertEqual(config["host"], "192.168.1.100")
+        self.assertEqual(config["api_key"], "test-key")
+        self.assertTrue(config["skip_cert_verify"])
+        self.assertEqual(
+            config["datasets"],
+            [
+                ("fast/proxmox-backups", "proxmox_secret=123"),
+                ("tank/documents/sub.dir", "docs_pass"),
+            ],
+        )
+
+    def test_get_config_dataset_from_secret_file(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:
-            f.write("# This is a comment\n")
-            f.write("\n")
-            f.write("tank/photos=photos_secret_pass\r\n")
-            f.write("  tank/documents  =  docs_pass  \n")
-            f.write("tank/empty_pass=\n")
+            f.write("fast/proxmox-backups=secret_from_file\n")
             f_path = f.name
 
         try:
+            os.environ.clear()
             os.environ["TRUENAS_HOST"] = "192.168.1.100"
             os.environ["TRUENAS_API_KEY"] = "test-key"
-            os.environ["SKIP_CERT_VERIFY"] = "true"
-            os.environ["DATASETS_FILE"] = f_path
+            os.environ["FILE__TRUE_NAS_DATASET_PROXMOX"] = f_path
 
             config = unlock.get_config()
-            self.assertEqual(config["host"], "192.168.1.100")
-            self.assertEqual(config["api_key"], "test-key")
-            self.assertTrue(config["skip_cert_verify"])
             self.assertEqual(
                 config["datasets"],
-                [
-                    ("tank/photos", "photos_secret_pass"),
-                    ("tank/documents", "docs_pass"),
-                ],
+                [("fast/proxmox-backups", "secret_from_file")],
             )
         finally:
             os.remove(f_path)
 
-    def test_get_config_fallback_zfs_env_vars(self):
+    def test_get_config_missing_datasets(self):
+        os.environ.clear()
         os.environ["TRUENAS_HOST"] = "192.168.1.100"
         os.environ["TRUENAS_API_KEY"] = "test-key"
-        if "DATASETS_FILE" in os.environ:
-            del os.environ["DATASETS_FILE"]
-        os.environ["ZFS__tank__backup"] = "backup_pass"
-
-        config = unlock.get_config()
-        self.assertIn(("tank/backup", "backup_pass"), config["datasets"])
+        with self.assertRaises(SystemExit) as cm:
+            unlock.get_config()
+        self.assertEqual(cm.exception.code, 1)
 
 
 class TestUrlConstruction(unittest.TestCase):
