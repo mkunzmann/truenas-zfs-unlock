@@ -4,7 +4,7 @@ RUN apk add --no-cache \
     ca-certificates \
     curl \
     jq \
-    py3-websockets \
+    'py3-websockets>=14' \
     python3 \
     supercronic \
     tzdata

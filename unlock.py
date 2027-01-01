@@ -49,6 +49,20 @@ def get_config():
 
     skip_cert_verify = os.environ.get("SKIP_CERT_VERIFY", "").lower() == "true"
 
+    cf_client_id = os.environ.get("CF_CLIENT_ID", "").strip()
+    cf_client_secret = os.environ.get("CF_CLIENT_SECRET", "").strip()
+    if bool(cf_client_id) != bool(cf_client_secret):
+        print(
+            "Error: Both 'CF_CLIENT_ID' and 'CF_CLIENT_SECRET' must be set to use Cloudflare Access",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    headers = {}
+    if cf_client_id and cf_client_secret:
+        headers["CF-Access-Client-Id"] = cf_client_id
+        headers["CF-Access-Client-Secret"] = cf_client_secret
+
     datasets = []
     for key, val in sorted(os.environ.items()):
         if not key.startswith("TRUE_NAS_DATASET_") or len(key) <= len("TRUE_NAS_DATASET_"):
@@ -82,6 +96,7 @@ def get_config():
         "host": truenas_host,
         "api_key": api_key,
         "skip_cert_verify": skip_cert_verify,
+        "headers": headers,
         "datasets": datasets,
     }
 
@@ -124,11 +139,19 @@ def build_ws_urls(host: str) -> list:
 class TrueNASWSClient:
     """TrueNAS JSON-RPC 2.0 over WebSocket Client."""
 
-    def __init__(self, host: str, api_key: str, skip_cert_verify: bool = False, timeout: float = 30.0):
+    def __init__(
+        self,
+        host: str,
+        api_key: str,
+        skip_cert_verify: bool = False,
+        timeout: float = 30.0,
+        headers: dict = None,
+    ):
         self.host = host
         self.api_key = api_key
         self.skip_cert_verify = skip_cert_verify
         self.timeout = timeout
+        self.headers = headers or {}
         self.ws = None
         self.req_id = 0
 
@@ -136,8 +159,8 @@ class TrueNASWSClient:
         """Connect to TrueNAS WebSocket endpoint."""
         if websockets is None:
             raise RuntimeError(
-                "The 'websockets' Python library is required. "
-                "Please ensure 'py3-websockets' or 'websockets' is installed."
+                "The 'websockets' (>=14) Python library is required. "
+                "Please ensure 'py3-websockets>=14' or 'websockets>=14' is installed."
             )
         urls = build_ws_urls(self.host)
         last_err = None
@@ -150,9 +173,13 @@ class TrueNASWSClient:
                     ssl_ctx.check_hostname = False
                     ssl_ctx.verify_mode = ssl.CERT_NONE
 
+            connect_kwargs = {"ssl": ssl_ctx, "max_size": 10 * 1024 * 1024}
+            if self.headers:
+                connect_kwargs["additional_headers"] = self.headers
+
             try:
                 self.ws = await asyncio.wait_for(
-                    websockets.connect(url, ssl=ssl_ctx, max_size=10 * 1024 * 1024),
+                    websockets.connect(url, **connect_kwargs),
                     timeout=10.0,
                 )
                 return
@@ -300,6 +327,7 @@ async def main_async():
         host=config["host"],
         api_key=config["api_key"],
         skip_cert_verify=config["skip_cert_verify"],
+        headers=config["headers"],
     )
 
     try:

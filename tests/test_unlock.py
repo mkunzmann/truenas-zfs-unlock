@@ -102,6 +102,43 @@ class TestSecretsAndConfig(unittest.TestCase):
             unlock.get_config()
         self.assertEqual(cm.exception.code, 1)
 
+    def test_get_config_cf_access_headers(self):
+        os.environ.clear()
+        os.environ["TRUENAS_HOST"] = "192.168.1.100"
+        os.environ["TRUENAS_API_KEY"] = "test-key"
+        os.environ["TRUE_NAS_DATASET_1"] = "fast/proxmox-backups=secret"
+        os.environ["CF_CLIENT_ID"] = "cf-id-123"
+        os.environ["CF_CLIENT_SECRET"] = "cf-secret-456"
+
+        config = unlock.get_config()
+        self.assertEqual(
+            config["headers"],
+            {
+                "CF-Access-Client-Id": "cf-id-123",
+                "CF-Access-Client-Secret": "cf-secret-456",
+            },
+        )
+
+    def test_get_config_cf_access_headers_absent(self):
+        os.environ.clear()
+        os.environ["TRUENAS_HOST"] = "192.168.1.100"
+        os.environ["TRUENAS_API_KEY"] = "test-key"
+        os.environ["TRUE_NAS_DATASET_1"] = "fast/proxmox-backups=secret"
+
+        config = unlock.get_config()
+        self.assertEqual(config["headers"], {})
+
+    def test_get_config_cf_access_partial_exits(self):
+        os.environ.clear()
+        os.environ["TRUENAS_HOST"] = "192.168.1.100"
+        os.environ["TRUENAS_API_KEY"] = "test-key"
+        os.environ["TRUE_NAS_DATASET_1"] = "fast/proxmox-backups=secret"
+        os.environ["CF_CLIENT_ID"] = "cf-id-only"
+
+        with self.assertRaises(SystemExit) as cm:
+            unlock.get_config()
+        self.assertEqual(cm.exception.code, 1)
+
 
 class TestUrlConstruction(unittest.TestCase):
     """Test WebSocket URL construction."""
@@ -153,6 +190,36 @@ class TestUrlConstruction(unittest.TestCase):
 
 class TestTrueNASWSClient(unittest.IsolatedAsyncioTestCase):
     """Test TrueNASWSClient methods with mocked WebSocket connection."""
+
+    async def test_connect_passes_cf_headers(self):
+        headers = {
+            "CF-Access-Client-Id": "cf-id",
+            "CF-Access-Client-Secret": "cf-secret",
+        }
+        client = unlock.TrueNASWSClient(host="nas.local", api_key="test-key", headers=headers)
+        mock_ws_conn = AsyncMock()
+        mock_websockets = MagicMock()
+        mock_websockets.connect = AsyncMock(return_value=mock_ws_conn)
+
+        with patch.object(unlock, "websockets", mock_websockets):
+            await client.connect()
+
+        self.assertIs(client.ws, mock_ws_conn)
+        mock_websockets.connect.assert_awaited_once()
+        _, kwargs = mock_websockets.connect.call_args
+        self.assertEqual(kwargs.get("additional_headers"), headers)
+
+    async def test_connect_without_headers(self):
+        client = unlock.TrueNASWSClient(host="nas.local", api_key="test-key")
+        mock_ws_conn = AsyncMock()
+        mock_websockets = MagicMock()
+        mock_websockets.connect = AsyncMock(return_value=mock_ws_conn)
+
+        with patch.object(unlock, "websockets", mock_websockets):
+            await client.connect()
+
+        _, kwargs = mock_websockets.connect.call_args
+        self.assertNotIn("additional_headers", kwargs)
 
     async def test_call_success(self):
         client = unlock.TrueNASWSClient(host="nas.local", api_key="test-key")

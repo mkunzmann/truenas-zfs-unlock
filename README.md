@@ -31,7 +31,7 @@ To protect the data on your drives from unauthorised access during transportatio
 
 This image uses the [semver](https://semver.org/) format for releases.
 
-**Note:** This tool uses the TrueNAS JSON-RPC 2.0 over WebSocket API (`/api/current` and `/websocket`), replacing the legacy REST API that was deprecated in TrueNAS 25.04 and scheduled for removal in 26.04.
+**Note:** This tool uses the TrueNAS JSON-RPC 2.0 over WebSocket API (`/api/current` and `/websocket`), replacing the legacy REST API that was deprecated in TrueNAS 25.04 and scheduled for removal in 26.04. When running `unlock.py` outside Docker, Python 3 and `websockets>=14` are required.
 
 **Avoid using the `latest` tag in production environments. Lock the tag to a specific version.**
 
@@ -61,6 +61,8 @@ Several environment variables below need to be configured for the tool to functi
 | SKIP_CERT_VERIFY           | SKIP_CERT_VERIFY=true           | *Optional.* Set to `true` to skip Truenas SSL/TLS certificate verification. Required for self-signed certs. *Default=false*       |
 | CRONTAB                    | CRONTAB=*/10 * * * * * * unlock | *Optional.* Enables running on a schedule with vixie cron expressions:<br>`s m h dom month dow year command`                      |
 | TRUE_NAS_DATASET_\<ID\>    | TRUE_NAS_DATASET_1=fast/my-pool=passphrase | One or more datasets and passphrases to unlock, mapped as `pool/dataset=passphrase`. `<ID>` is any unique label (e.g. `1`, `2`, `MY_POOL`) |
+| CF_CLIENT_ID               | CF_CLIENT_ID=1234567890abcdef.access | *Optional.* Cloudflare Access Service Token Client ID (`CF-Access-Client-Id` header). Must be set together with `CF_CLIENT_SECRET` |
+| CF_CLIENT_SECRET           | CF_CLIENT_SECRET=abcdef1234567890    | *Optional.* Cloudflare Access Service Token Client Secret (`CF-Access-Client-Secret` header). Must be set together with `CF_CLIENT_ID` |
 
 ### Environment Variables from Files (Docker Secrets)
 

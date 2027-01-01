@@ -19,6 +19,6 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install dependencies
-        run: pip install websockets
+        run: pip install 'websockets>=14'
       - name: Run Python unit tests
         run: python3 -m unittest discover -s tests
